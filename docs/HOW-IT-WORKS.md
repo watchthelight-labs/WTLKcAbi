@@ -49,9 +49,9 @@ Each instruction gets a note: for a `[rip + disp]` operand the target is read, a
    - owner listed in `OSBundleLibraries`: ok;
    - any other owner: counted as a failure and shown as `NOT IN OSBundleLibraries`;
    - no owner: the symbol is not exported by anything in the collection.
-5. Symbols with no owner are dropped when the `--baseline` kext lacks them too (the SDK can still name a slot `_RESERVED...` that the kernel has filled; the linker resolves those from the parent vtable). The rest fail the check, unless the kext declares one of the `--own-lib` bundles: then they are listed as expected from that library, because a kext that OpenCore injects (Lilu, your own core kext) is never in the collection on disk.
+5. Symbols with no owner are dropped when the `--baseline` kext lacks them too (the SDK can still name a slot `_RESERVED...` that the kernel has filled; the linker resolves those from the parent vtable). The rest fail the check, unless the kext declares one of the `--own-lib` bundles and that library's own exports (`--own-lib BUNDLE_ID=PATH`) contain them: then they are listed as coming from that library, because a kext that OpenCore injects (Lilu, your own core kext) is never in the collection on disk. With a bare `--own-lib BUNDLE_ID` there is no export list, so every leftover symbol is listed and none fails; the output says how many were not checked.
 
-What it does not check: which KPI symbol set (`com.apple.kpi.private`, `com.apple.kpi.iokit` and so on) exports a kernel symbol, `OSBundleCompatibleVersion` of the libraries, the System and Auxiliary collections, and symbols that only `--own-lib` libraries would provide (they are listed, not resolved). A pass means the names exist, not that their signatures match the headers you built with.
+What it does not check: which KPI symbol set (`com.apple.kpi.private`, `com.apple.kpi.iokit` and so on) exports a kernel symbol, `OSBundleCompatibleVersion` of the libraries, the System and Auxiliary collections, and the signatures of symbols that `--own-lib` libraries provide (only their names are checked, and only when a path is given). A pass means the names exist, not that their signatures match the headers you built with.
 
 ## How genhdr checks its headers
 

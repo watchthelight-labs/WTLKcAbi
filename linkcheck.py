@@ -6,14 +6,17 @@
 # or the kext fails to link when OpenCore injects it. The idea follows ga403wm-hackintosh tools/check_kext_links.py
 # (BSD-3-Clause-Clear); this is a rewrite on top of kcfile.py.
 """
-usage: linkcheck.py KEXT [--baseline KEXT2] [--kc PATH] [--own-lib BUNDLE_ID...]
+usage: linkcheck.py KEXT [--baseline KEXT2] [--kc PATH] [--own-lib BUNDLE_ID[=EXPORTS]...]
 
   --kc        collection to check against (default: $KCABI_KC, else the running BootKernelExtensions.kc)
   --baseline  a kext known to load: symbols it also lacks are expected (the SDK still names the IONetworkController slots
               _RESERVED2..5 where the kernel has outputStart & co; kxld fills them from the parent vtable)
   --own-lib   bundle ids of library kexts that are injected next to this one, so not in the collection (Lilu,
-              your own core kext): symbols left over for them are listed, not failed
-Exit status 1 when a symbol is exported by nobody or by a bundle the kext does not declare.
+              your own core kext). Give each one its exports as BUNDLE_ID=PATH, a .kext, a Mach-O file or a .txt file
+              with one name per line: the symbols it exports are listed, all others still fail. A bare BUNDLE_ID has
+              no list to check against, so every symbol left over is listed, not failed (the count is printed)
+Exit status 1 when a symbol is exported by nobody or by a bundle the kext does not declare, 2 for bad input
+(an --own-lib PATH that cannot be read, a bad option).
 """
 import os
 import plistlib
@@ -24,6 +27,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kcfile import KC  # noqa: E402
+from objcheck import symbols  # noqa: E402
 
 DEFAULT_KC = os.environ.get('KCABI_KC') or '/System/Library/KernelCollections/BootKernelExtensions.kc'
 
@@ -58,7 +62,7 @@ def main(argv):
     if argv[0] in ('-h', '--help'):
         print(__doc__.strip())
         return 0
-    kext, baseline, kcpath, own = argv[0], None, DEFAULT_KC, []
+    kext, baseline, kcpath, own = argv[0], None, DEFAULT_KC, {}
     rest = argv[1:]
     while rest:
         if rest[0] == '--baseline':
@@ -68,7 +72,8 @@ def main(argv):
         elif rest[0] == '--own-lib':
             rest = rest[1:]
             while rest and not rest[0].startswith('--'):
-                own.append(rest[0])
+                bundle, _eq, path = rest[0].partition('=')
+                own[bundle] = path
                 rest = rest[1:]
         else:
             sys.exit('unknown option ' + rest[0])
@@ -99,14 +104,30 @@ def main(argv):
     if exp:
         print('  not exported, but the baseline %s lacks them too: %d' % (os.path.basename(baseline), len(exp)))
     own_declared = [lib for lib in declared if lib in own]
+    provided = {}
+    for lib in own_declared:
+        if own[lib]:
+            try:
+                path = exe_of(own[lib])[0] if os.path.isdir(own[lib]) else own[lib]
+                provided.update(dict.fromkeys(symbols(path)[0], lib))
+            except (ValueError, OSError, KeyError, plistlib.InvalidFileException, struct.error) as e:
+                print('linkcheck: --own-lib %s=%s: %s (use a .kext, a Mach-O file or a .txt list of names)' % (lib, own[lib], e),
+                      file=sys.stderr)
+                return 2
     if missing:
-        print('  not exported by the collection (%d):' % len(missing))
-        for s in missing:
-            print('    ' + s)
-        if own_declared:
-            print('  (expected from %s, which is not in the collection)' % ', '.join(own_declared))
-        else:
-            bad += len(missing)
+        for lib in sorted(set(provided.values())):
+            n = sum(provided[s] == lib for s in missing if s in provided)
+            print('  exported by %s, which is not in the collection: %d' % (lib, n))
+        missing = [s for s in missing if s not in provided]
+        unchecked = [lib for lib in own_declared if not own[lib]]
+        if missing:
+            print('  not exported by the collection (%d):' % len(missing))
+            for s in missing:
+                print('    ' + s)
+            if unchecked:
+                print('  (%d of them are not checked: no export list for %s, use BUNDLE_ID=PATH)' % (len(missing), ', '.join(unchecked)))
+            else:
+                bad += len(missing)
     print('link check %s' % ('ok' if bad == 0 else 'FAILED'))
     return 1 if bad else 0
 

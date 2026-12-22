@@ -29,25 +29,21 @@ Nothing here writes to the system. The collection is opened read-only with `mmap
 
 ```
 python3 linkcheck.py out/MyDriver.kext
-python3 linkcheck.py out/MyPlugin.kext --own-lib as.vit9696.Lilu
+python3 linkcheck.py out/MyPlugin.kext --own-lib as.vit9696.Lilu=Lilu.kext
 ```
 
-Output for a Lilu plugin on macOS 26.7.1:
+Output for a Lilu plugin. The lines up to `com.apple.kernel` were captured on macOS 26.7.1; the `exported by` line is the shape the current code prints, taken from `tests/test_linkcheck.py`, not captured on a Mac:
 
 ```
 LegionCpuPower.kext: 327 undefined symbols, collection BootKernelExtensions.kc
   com.apple.iokit.IOACPIFamily                    1  ok
   com.apple.iokit.IOPCIFamily                     2  ok
   com.apple.kernel                              316  ok
-  not exported by the collection (8):
-    __ZN13KernelPatcher10clearErrorEv
-    ...
-    _lilu_os_log
-  (expected from as.vit9696.Lilu, which is not in the collection)
+  exported by as.vit9696.Lilu, which is not in the collection: 8
 link check ok
 ```
 
-Exit status 1 when a symbol is exported by nobody, or by a bundle the kext does not declare (that line says `NOT IN OSBundleLibraries`). Lilu and other kexts OpenCore injects next to yours are not in the collection, so name them with `--own-lib`: their symbols are listed instead of failing the check. `--baseline OTHER.kext` takes a kext you know loads; symbols it lacks too are reported as expected. `--kc PATH` checks against another collection, for example one copied from a different macOS build.
+Exit status 1 when a symbol is exported by nobody, or by a bundle the kext does not declare (that line says `NOT IN OSBundleLibraries`). Exit status 2 when an `--own-lib` PATH cannot be read. Lilu and other kexts OpenCore injects next to yours are not in the collection, so name them with `--own-lib BUNDLE_ID=PATH`, where PATH is the library's `.kext`, its Mach-O file or a `.txt` file of its exported names, one per line: the symbols it exports are listed, and any other missing symbol still fails the check. A bare `--own-lib BUNDLE_ID` has nothing to check against, so every missing symbol is listed instead of failing, and the count is printed. `--baseline OTHER.kext` takes a kext you know loads; symbols it lacks too are reported as expected. `--kc PATH` checks against another collection, for example one copied from a different macOS build.
 
 ### Will it link on the other macOS versions?
 
@@ -130,11 +126,13 @@ Environment variables, all optional:
 
 Tested on macOS 26.7.1 (25G241), x86_64, on a Hackintosh (Lenovo Legion 5 15IAX10, OpenCore 1.0.8), Python 3.9.6, MacPorts llvm 20:
 
-- `linkcheck.py` on a Lilu plugin: passes with `--own-lib as.vit9696.Lilu`, fails without it on the 8 Lilu symbols, as it should.
+- `linkcheck.py` on a Lilu plugin: passes with `--own-lib as.vit9696.Lilu` (the bare form), fails without it on the 8 Lilu symbols, as it should.
 - `dump.py` of 25G241: 48 vtables, 329 instance sizes, 417 functions. Comparing it with an earlier dump of the same build gives 418 identical functions and no differences.
 - `genhdr.py gen` and `check` on that dump: the 9 headers verify, and they match the headers the MT7925 native driver builds against.
 - `refresh.py` from a macOS 15 (24H32) dump to 25G241: verdict review (request tables grew from 561 to 586 IDs, Skywalk classes grew by 0x10 bytes).
 - `dump.py` and `compare.py` on macOS 26.7.2 (25G332), on a boot kernel collection rebuilt from Apple's delta OTA before the update was installed: instance sizes, vtables and the ioctl dispatch tables unchanged from 25G241. The MT7925 native driver built on that result came up on the real 25G332 on 2026-10-28.
+
+The `--own-lib BUNDLE_ID=PATH` form, the `private` state of `objcheck.py` and the cache level in `kcfile.py` are tested only against synthetic files (`tests/`), not on a Mac.
 
 Only one machine and three builds have been through it. Reports from other builds are welcome (see CONTRIBUTING.md).
 
