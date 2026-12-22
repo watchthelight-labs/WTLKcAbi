@@ -37,6 +37,7 @@ import re
 import struct
 import subprocess
 import sys
+from xml.parsers.expat import ExpatError
 
 RELEASES = [('10.15', 'xnu-6153.141.1'), ('11', 'xnu-7195.141.2'), ('12', 'xnu-8020.140.41'), ('13', 'xnu-8796.141.3'),
             ('14', 'xnu-10063.141.1'), ('15', 'xnu-11417.140.69'), ('26', 'xnu-12377.121.6')]
@@ -239,7 +240,10 @@ def main(argv):
             elif a == '--abi':
                 abi.append(rest.pop(0))
             elif a == '--own':
-                own_files.append(rest.pop(0).split('=', 1))
+                spec = rest.pop(0)
+                if '=' not in spec:
+                    raise ValueError('--own needs BUNDLE_ID=OBJECT[,OBJECT...], not ' + spec)
+                own_files.append(spec.split('=', 1))
             elif a.startswith('-'):
                 raise ValueError('unknown option ' + a)
             else:
@@ -277,7 +281,12 @@ def main(argv):
         releases = RELEASES[versions.index(first):versions.index(last) + 1]
         if not all(os.path.isdir(os.path.join(root, 'lists', t)) for _v, t in releases):
             raise ValueError('no export lists in %s, run objcheck.py --fetch first' % root)
-    except (ValueError, IndexError, OSError) as e:
+        for d in abi:
+            if not os.path.isdir(d):
+                raise ValueError('--abi: %s is not a folder' % d)
+        if sdk and not os.path.isdir(os.path.join(sdk, 'Headers', 'IOKit')):
+            raise ValueError('--sdk: no Headers/IOKit in %s' % sdk)
+    except (ValueError, IndexError, OSError, struct.error, ExpatError) as e:
         print('objcheck: %s' % e, file=sys.stderr)
         return 2
     classes = sdk_classes(sdk) if sdk else {}
