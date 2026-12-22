@@ -11,6 +11,7 @@ Nothing here writes to the system. The collection is opened read-only with `mmap
 | File | What it does |
 |---|---|
 | `linkcheck.py` | Checks a built kext's undefined symbols against the collection: each one must be exported by the kernel or by a bundle the kext lists in `OSBundleLibraries`. |
+| `objcheck.py` | The same question without a Mac: checks the object files of a kext against the export lists Apple publishes with every xnu release, macOS 10.15 to 26 in one run, and against the class dumps in `abi/`. |
 | `kcfile.py` | The reader the others are built on: fileset entries, symbols, vtables, chained pointers, MetaClass instance sizes, carving one entry out for `llvm-objdump`. |
 | `disasm.py` | Intel-syntax disassembly of one function through `llvm-objdump`, with symbol names and C strings added as notes, plus a normaliser so two builds can be diffed. |
 | `dump.py` | Writes the ABI facts of IO80211Family, IOSkywalkFamily, corecapture and the Broadcom Wi-Fi kexts for one build: vtables, method lists, instance sizes, the apple80211 GET/SET request tables, the WCL event subscriber tables and the disassembly of a list of functions. |
@@ -47,6 +48,28 @@ link check ok
 ```
 
 Exit status 1 when a symbol is exported by nobody, or by a bundle the kext does not declare (that line says `NOT IN OSBundleLibraries`). Lilu and other kexts OpenCore injects next to yours are not in the collection, so name them with `--own-lib`: their symbols are listed instead of failing the check. `--baseline OTHER.kext` takes a kext you know loads; symbols it lacks too are reported as expected. `--kc PATH` checks against another collection, for example one copied from a different macOS build.
+
+### Will it link on the other macOS versions?
+
+`objcheck.py` runs on Linux, Windows and macOS. It needs the object files, not a finished kext, so a clang that can only compile for macOS is enough (`clang -target x86_64-apple-macos11 -mkernel ...` or `zig cc -target x86_64-macos.11`, with [MacKernelSDK](https://github.com/acidanthera/MacKernelSDK) for the headers).
+
+```
+python3 objcheck.py --fetch
+python3 objcheck.py kext/Info.plist out/obj/*.o --sdk MacKernelSDK --abi abi/graphics
+```
+
+Output for a kext that forgot one line in its `Info.plist`:
+
+```
+439 imports, macOS 15: 6, macOS 26: 6
+   146 found in the class dumps: IOFramebuffer, IONDRVFramebuffer
+     2 from family kexts, by their SDK header: com.apple.iokit.IOPCIFamily
+  _absolutetime_to_nanoseconds: undeclared (com.apple.kpi.mach) on 15 26
+  ...
+import check FAILED
+```
+
+`missing` is the serious one: nothing exports the symbol on that macOS version. `undeclared` stops `kmutil`; OpenCore ignores `com.apple.kpi` entries when it links into a kernel collection and loads such a kext anyway. A symbol that only a vtable refers to is no error, because the loader fills that slot from the parent class. C symbols of family kexts are in no list and are printed as `unverified`: run `linkcheck.py` on a Mac for those. `python3 tests/test_objcheck.py` tests it.
 
 ### Look at a class
 

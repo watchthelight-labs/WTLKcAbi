@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `objcheck.py`: import check of a kext's object files on any computer, against xnu's published export lists for macOS 10.15 to 26 and the class dumps in `abi/`. Tests in `tests/test_objcheck.py` (2026-12-22).
 - `gfxdump.py`: graphics family ABI (IOAcceleratorFamily2, IOGraphicsFamily, IOSurface) from both kernel collections, in `dump.py`'s layout. Baselines in `abi/graphics/` for 20G1443, 21H1320, 22H730, 23J631, 24H32 and 25G241 (2026-10-21).
 
 ## 0.1.0 (2026-10-19)
