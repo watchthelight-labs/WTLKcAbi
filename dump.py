@@ -4,11 +4,14 @@
 # Dump the IO80211Family / IOSkywalkFamily / corecapture ABI facts a native Wi-Fi front end depends on,
 # from the running system's kernel collection. Read-only: the collection is mmapped; carved copies go to the cache dir.
 """
-usage: dump.py [--kc PATH] [--out DIR] [--cache DIR] [--ref DIR]
+usage: dump.py [--kc PATH] [--root DIR] [--out DIR] [--cache DIR] [--ref DIR]
 
   --kc     BootKernelExtensions.kc (default: /System/Library/KernelCollections/BootKernelExtensions.kc)
   --out    output directory (default: ./dumps/<build>)
-  --cache  scratch directory for carved Mach-O copies (default: $KCABI_CACHE or ~/.cache/kcabi, then kc<build>)
+  --cache  scratch directory for carved Mach-O copies (default: $KCABI_CACHE or ~/.cache/kcabi, then
+           kc<build>-<first 12 hex digits of the SHA-256 of the collection>)
+  --root   system volume of the collection, for the build label and the kext versions (default: /, the running
+           system; give it when --kc is a collection of another build)
   --ref    reference dump to take the function list from (default: $KCABI_REF; without one only
            functions-extra.txt and the MetaClass constructors are disassembled)
 
@@ -238,18 +241,25 @@ def kernel_version(kc):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--root', default='/', help='system volume the collection belongs to (for versions and kext plists)')
+    ap.add_argument('--root', help='system volume the collection belongs to, for versions and kext plists (default: /)')
     ap.add_argument('--kc', help='default: <root>/System/Library/KernelCollections/BootKernelExtensions.kc')
     ap.add_argument('--out')
     ap.add_argument('--cache')
     ap.add_argument('--ref', default=REF_DEFAULT)
     a = ap.parse_args()
+    if a.kc and not a.root:
+        print('dump.py: warning: --kc without --root, so the build label and kext versions are those of the running '
+              'system; give --root (or --out) for a collection of another build', file=sys.stderr)
+    a.root = a.root or '/'
     a.kc = a.kc or os.path.join(a.root, 'System/Library/KernelCollections/BootKernelExtensions.kc')
     version, build = system_version(a.root)
     build = build or 'unknown'
     out = a.out or os.path.join(os.getcwd(), 'dumps', build)
-    cache = a.cache or os.path.join(os.environ.get('KCABI_CACHE') or os.path.expanduser('~/.cache/kcabi'), 'kc%s' % build)
     kc = KC(a.kc)
+    digest = kc.sha256()
+    # the carved copies belong to one collection: key them by its hash, not by the build label
+    cache = a.cache or os.path.join(os.environ.get('KCABI_CACHE') or os.path.expanduser('~/.cache/kcabi'),
+                                    'kc%s-%s' % (build, digest[:12]))
     dis = Disassembler(kc, cache)
     os.makedirs(out, exist_ok=True)
 
@@ -310,7 +320,7 @@ def main():
 
     src = {
         'kc': a.kc,
-        'sha256': kc.sha256(),
+        'sha256': digest,
         'product_version': version,
         'build': build,
         'root': a.root,
