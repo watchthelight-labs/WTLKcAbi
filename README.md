@@ -69,7 +69,7 @@ Output for a kext that forgot one line in its `Info.plist`:
 import check FAILED
 ```
 
-`missing` is the serious one: nothing exports the symbol on that macOS version. `undeclared` stops `kmutil`; OpenCore ignores `com.apple.kpi` entries when it links into a kernel collection and loads such a kext anyway. A symbol that only a vtable refers to is no error, because the loader fills that slot from the parent class. C symbols of family kexts are in no list and are printed as `unverified`: run `linkcheck.py` on a Mac for those. `python3 tests/test_objcheck.py` tests it.
+`missing` is the serious one: nothing exports the symbol on that macOS version. `undeclared` stops `kmutil`; OpenCore ignores `com.apple.kpi` entries when it links into a kernel collection and loads such a kext anyway. `private` means that only `com.apple.kpi.private` exports the symbol. The kernel accepts that bundle from Apple's own kexts only, so declaring it does not help (objcheck warns about it): call a public function, or look the address up at run time, in a Lilu plugin with `patcher.solveSymbol`. A symbol that only a vtable refers to is no error, because the loader fills that slot from the parent class. C symbols of family kexts are in no list and are printed as `unverified`: run `linkcheck.py` on a Mac for those. `python3 tests/test_objcheck.py` tests it.
 
 ### Look at a class
 

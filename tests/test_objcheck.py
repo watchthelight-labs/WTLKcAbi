@@ -71,8 +71,10 @@ def main():
                   + (b'_old_call\n' if version != '26' else b'') + (b'_new_call\n' if version in ('15', '26') else b''))
             write(j('xnu', 'lists', tag, 'Mach.exports'), b'# comment\n_mach_absolute_time\n_vm_map:_vm_map_external\n')
             write(j('xnu', 'lists', tag, 'Mach.arm64.exports'), b'_arm_only\n')
-        plist = lambda name, **libs: write(j(name), plistlib.dumps({'OSBundleLibraries': {
-            k.replace('_', '.'): v for k, v in libs.items()}}))
+            write(j('xnu', 'lists', tag, 'Private.exports'), b'_private_only\n_in_both\n')
+            write(j('xnu', 'lists', tag, 'Libkern.exports'), b'_in_both\n')
+        plist = lambda name, ident='org.example.kext', **libs: write(j(name), plistlib.dumps({
+            'CFBundleIdentifier': ident, 'OSBundleLibraries': {k.replace('_', '.'): v for k, v in libs.items()}}))
         both = plist('both.plist', com_apple_kpi_iokit='20.0', com_apple_kpi_mach='20.0')
         family = plist('family.plist', com_apple_kpi_iokit='24.0', com_apple_kpi_mach='24.0', com_apple_iokit_IOThing='1.0')
         lists = ('--lists', j('xnu'))
@@ -91,6 +93,22 @@ def main():
         only = plist('only.plist', com_apple_kpi_iokit='20.0')
         expect('a KPI missing from the plist fails', run(only, good, *lists), 1,
                '_mach_absolute_time: undeclared (com.apple.kpi.mach) on 11')
+        priv = obj('priv.o', ['_private_only', '_in_both'], [(1, 0, '_private_only'), (1, 4, '_in_both')])
+        expect('a private KPI symbol is its own state', run(both, priv, *lists), 1,
+               '_private_only: private on 11 12 13 14 15 26', 'only Apple\'s kexts may declare it',
+               absent=['undeclared (com.apple.kpi.private)', 'warning'])
+        withpriv = plist('priv.plist', com_apple_kpi_iokit='20.0', com_apple_kpi_private='20.0')
+        expect('declaring the private KPI does not help and is warned about', run(withpriv, priv, *lists), 1,
+               '_private_only: private on 11', 'warning: ' + withpriv + ' declares com.apple.kpi.private')
+        both_lists = obj('both_lists.o', ['_in_both'], [(1, 0, '_in_both')])
+        expect('a symbol that a public list also exports is no private one', run(plist('libkern.plist', com_apple_kpi_libkern='20.0'),
+               both_lists, *lists), 0, 'macOS 11: ok', absent=['private'])
+        expect('and without its public KPI it is undeclared', run(both, both_lists, *lists), 1,
+               '_in_both: undeclared (com.apple.kpi.libkern)')
+        apple = plist('apple.plist', 'com.apple.driver.Thing', com_apple_kpi_iokit='20.0', com_apple_kpi_private='20.0')
+        expect("Apple's own kext may import the private KPI", run(apple, priv, *lists), 1,
+               '_in_both: undeclared (com.apple.kpi.libkern)', absent=['_private_only', 'warning'])
+        expect('a quiet kext prints no warning', run(both, good, *lists), 0, absent=['warning'])
         gone = obj('gone.o', ['_old_call', '_new_call'], [(1, 0, '_old_call'), (1, 4, '_new_call')])
         expect('a symbol that one release dropped', run(both, gone, *lists), 1, '_old_call: missing on 26\n',
                '_new_call: missing on 11 12 13 14\n')

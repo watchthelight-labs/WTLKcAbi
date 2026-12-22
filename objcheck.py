@@ -22,6 +22,9 @@ What the states mean:
   missing     no KPI, dump or named kext exports it: the call goes to an unresolved address
   undeclared  exported, but by a bundle that is not in OSBundleLibraries. kmutil refuses that. OpenCore 1.0 does not
               look at com.apple.kpi entries when it links into a kernel collection (macOS 11 and later) and loads it
+  private     only Private.exports lists it (com.apple.kpi.private). The kernel lets only Apple's own kexts declare
+              that bundle (xnu OSKext.cpp), so a third-party kext cannot import it: call a public function instead, or
+              look the address up at run time (in a Lilu plugin, patcher.solveSymbol)
   vtable      only a vtable slot refers to it. The loader fills the slot from the parent class, so it is not an error
   unverified  a C symbol that must come from one of the declared family kexts; use linkcheck.py on a Mac for those
 Exit status: 0 nothing missing or undeclared, 1 something is, 2 wrong use.
@@ -172,7 +175,7 @@ def sdk_classes(sdk):
     return out
 
 
-def check(undefined, weak, direct, declared, lists, classes, abi, own):
+def check(undefined, weak, direct, declared, lists, classes, abi, own, apple=False):
     """one release: {symbol: (state, note)} for everything that is not a declared KPI import"""
     names, globs = lists
     families = [k for k in declared if not k.startswith('com.apple.kpi.') and k not in set(own.values())]
@@ -180,8 +183,16 @@ def check(undefined, weak, direct, declared, lists, classes, abi, own):
     for s in undefined:
         kpis = names.get(s) or {k for g, k in globs if fnmatch.fnmatchcase(s, g)}
         if kpis:
-            if not any('com.apple.kpi.' + k in declared for k in kpis):
-                out[s] = ('undeclared', ' or '.join('com.apple.kpi.' + k for k in sorted(kpis)))
+            public = kpis - {'private'}
+            if not public:
+                if apple and 'com.apple.kpi.private' in declared:       # Apple's own kexts may import it
+                    pass
+                elif apple:
+                    out[s] = ('undeclared', 'com.apple.kpi.private')
+                else:
+                    out[s] = ('private', '')
+            elif not any('com.apple.kpi.' + k in declared for k in public):
+                out[s] = ('undeclared', ' or '.join('com.apple.kpi.' + k for k in sorted(public)))
             continue
         if s in own:
             out[s] = ('own' if own[s] in declared else 'undeclared', own[s])
@@ -241,7 +252,12 @@ def main(argv):
         if len(files) < 2:
             raise ValueError('need an Info.plist and at least one object')
         with open(files[0], 'rb') as fh:
-            declared = plistlib.load(fh).get('OSBundleLibraries', {})
+            info = plistlib.load(fh)
+        declared = info.get('OSBundleLibraries', {})
+        apple = str(info.get('CFBundleIdentifier', '')).startswith('com.apple.')
+        if 'com.apple.kpi.private' in declared and not apple:
+            print('objcheck: warning: %s declares com.apple.kpi.private, which the kernel accepts from Apple\'s own '
+                  'kexts only; the kext is refused where kmutil checks it' % files[0], file=sys.stderr)
         defined, undefined, weak, direct = set(), set(), set(), set()
         for f in files[1:]:
             for total, part in zip((defined, undefined, weak, direct), symbols(f)):
@@ -266,9 +282,9 @@ def main(argv):
         return 2
     classes = sdk_classes(sdk) if sdk else {}
     darwin = {v: k for k, v in DARWIN.items()}
-    result = {v: check(undefined, weak, direct, declared, load_lists(root, t), classes, load_abi(abi, darwin[v]), own)
+    result = {v: check(undefined, weak, direct, declared, load_lists(root, t), classes, load_abi(abi, darwin[v]), own, apple)
               for v, t in releases}
-    bad = ('missing', 'undeclared')
+    bad = ('missing', 'undeclared', 'private')
     failed = sorted({s for r in result.values() for s, (state, _n) in r.items() if state in bad})
     print('%d imports, %s' % (len(undefined), ', '.join('macOS %s: %s' % (
         v, sum(x[0] in bad for x in r.values()) or 'ok') for v, r in result.items())))
@@ -289,6 +305,9 @@ def main(argv):
                 where.setdefault((state, note), []).append(v)
         print('  %s: %s' % (s, '; '.join('%s%s on %s' % (state, ' (%s)' % note if note else '', ' '.join(vs))
                                           for (state, note), vs in where.items())))
+    if any(st == 'private' for r in result.values() for st, _n in r.values()):
+        print('  private: only com.apple.kpi.private exports these, and only Apple\'s kexts may declare it. '
+              'Use a public call or resolve the address at run time (Lilu: patcher.solveSymbol).')
     print('import check %s' % ('FAILED' if failed else 'ok'))
     return 1 if failed else 0
 
