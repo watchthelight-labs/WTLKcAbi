@@ -1,0 +1,10 @@
+== forgot-kpi: 1 objects, 0 failed, 0 warnings
+  src.c.o  <hash>
+  second build: identical objects
+  2 imports, macOS 10.15: 1, macOS 11: 1, macOS 12: 1, macOS 13: 1, macOS 14: 1, macOS 15: 1, macOS 26: 1
+     1 from com.apple.kpi.libkern
+  symbol	10.15	11	12	13	14	15	26
+  _printf	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern
+  _thread_call_allocate	undeclared(com.apple.kpi.mach)	undeclared(com.apple.kpi.mach)	undeclared(com.apple.kpi.mach)	undeclared(com.apple.kpi.mach)	undeclared(com.apple.kpi.mach)	undeclared(com.apple.kpi.mach)	undeclared(com.apple.kpi.mach)
+  _thread_call_allocate: undeclared (com.apple.kpi.mach) on 10.15 11 12 13 14 15 26
+build and import check FAILED

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- <wtl> project: kcabi | file: tests/fixtures/kextbuild/good/Info.plist | author: watchthelight </wtl> -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>org.example.fixture</string>
+	<key>OSBundleLibraries</key>
+	<dict>
+		<key>com.apple.kpi.libkern</key><string>8.0</string>
+		<key>com.apple.kpi.mach</key><string>8.0</string>
+	</dict>
+</dict>
+</plist>

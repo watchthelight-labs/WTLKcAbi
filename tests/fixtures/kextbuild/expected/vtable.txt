@@ -1,0 +1,8 @@
+== vtable: 1 objects, 0 failed, 0 warnings
+  src.cpp.o  <hash>
+  second build: identical objects
+  1 imports, macOS 10.15: ok, macOS 11: ok, macOS 12: ok, macOS 13: ok, macOS 14: ok, macOS 15: ok, macOS 26: ok
+     1 vtable slots only
+  symbol	10.15	11	12	13	14	15	26
+  __ZN4Base1fEv	vtable(Base)	vtable(Base)	vtable(Base)	vtable(Base)	vtable(Base)	vtable(Base)	vtable(Base)
+build and import check ok

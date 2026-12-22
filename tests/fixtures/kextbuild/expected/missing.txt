@@ -1,0 +1,10 @@
+== missing: 1 objects, 0 failed, 0 warnings
+  src.c.o  <hash>
+  second build: identical objects
+  2 imports, macOS 10.15: 1, macOS 11: 1, macOS 12: 2, macOS 13: 2, macOS 14: 2, macOS 15: 2, macOS 26: 2
+  symbol	10.15	11	12	13	14	15	26
+  _gone_in_11	com.apple.kpi.mach	com.apple.kpi.mach	missing	missing	missing	missing	missing
+  _no_such_symbol	missing	missing	missing	missing	missing	missing	missing
+  _gone_in_11: missing on 12 13 14 15 26
+  _no_such_symbol: missing on 10.15 11 12 13 14 15 26
+build and import check FAILED

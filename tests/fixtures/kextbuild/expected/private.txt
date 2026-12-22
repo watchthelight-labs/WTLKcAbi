@@ -1,0 +1,11 @@
+== private: 1 objects, 0 failed, 0 warnings
+  src.c.o  <hash>
+  second build: identical objects
+  2 imports, macOS 10.15: 1, macOS 11: 1, macOS 12: 1, macOS 13: 1, macOS 14: 1, macOS 15: 1, macOS 26: 1
+     1 from com.apple.kpi.mach
+  symbol	10.15	11	12	13	14	15	26
+  _thread_call_allocate	com.apple.kpi.mach	com.apple.kpi.mach	com.apple.kpi.mach	com.apple.kpi.mach	com.apple.kpi.mach	com.apple.kpi.mach	com.apple.kpi.mach
+  _thread_call_cancel_wait	private	private	private	private	private	private	private
+  _thread_call_cancel_wait: private on 10.15 11 12 13 14 15 26
+  private: only com.apple.kpi.private exports these, and only Apple's kexts may declare it. Use a public call or resolve the address at run time (Lilu: patcher.solveSymbol).
+build and import check FAILED
