@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `kcfile.py`: `KC.ptr()` reads the cache level (bits 30 and 31) and decodes a pointer against the collection that level names. `KC(path, below=[boot_kc])` takes the collections below; `gfxdump.py` passes the boot collection when it reads the system one. Before, every vtable slot of a system collection class that points into the boot collection (OSObject and the other kernel virtuals) was a bare number or the wrong name. Tested on small synthetic collections in `tests/test_kcfile.py`; not run on a real collection. The six baselines in `abi/graphics` have to be made again on a Mac.
 - `objcheck.py`: import check of a kext's object files on any computer, against xnu's published export lists for macOS 10.15 to 26 and the class dumps in `abi/`. Tests in `tests/test_objcheck.py` (2026-12-22).
 - `gfxdump.py`: graphics family ABI (IOAcceleratorFamily2, IOGraphicsFamily, IOSurface) from both kernel collections, in `dump.py`'s layout. Baselines in `abi/graphics/` for 20G1443, 21H1320, 22H730, 23J631, 24H32 and 25G241 (2026-10-21).
 

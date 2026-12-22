@@ -14,7 +14,7 @@ Symbols are read from every `LC_SYMTAB`. A 16-byte `nlist_64` is kept when it is
 
 ## Pointers
 
-Pointers inside the collection are stored in the kernel-cache form of dyld's chained fixups (`DYLD_CHAINED_PTR_X86_64_KERNEL_CACHE`): the low 30 bits are an offset from the collection's base address, the lowest segment address. `KC.ptr()` returns `base + (raw & 0x3fffffff)`. A value whose top 24 bits are `0xffffff` is already an absolute kernel address and is returned as it is. Only cache level 0 (the boot collection itself) is handled, which is all a boot kext's vtable points into.
+Pointers inside the collection are stored in the kernel-cache form of dyld's chained fixups (`DYLD_CHAINED_PTR_X86_64_KERNEL_CACHE`): the low 30 bits are an offset from the base address of a collection, the lowest segment address. Bits 30 and 31 are the cache level and say which collection: 0 is the boot collection, 1 the system collection. `KC.ptr()` returns `base + (raw & 0x3fffffff)` with the base of that level. A collection above the boot one must be opened with the ones below it, `KC(path, below=[boot_kc])`, or its level 0 pointers (OSObject and the other kernel virtuals) are read against the wrong base. A value whose top 24 bits are `0xffffff` is already an absolute kernel address and is returned as it is. `gfxdump.py` opens the system collection this way.
 
 ## Classes
 

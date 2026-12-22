@@ -8,6 +8,7 @@
 """Kernel collection reader.
 
     kc = KC('/System/Library/KernelCollections/BootKernelExtensions.kc')
+    sys_kc = KC('.../SystemKernelExtensions.kc', below=[kc])   # a collection above the boot one needs those below it
     kc.entries                      [(bundle_id, vmaddr, fileoff)]
     kc.syms / kc.byname             {va: name} / {name: va}  (local + external N_SECT symbols of every entry)
     kc.vtable('IO80211Controller')  [(word, raw, target_va, name)]
@@ -28,8 +29,11 @@ OSMETACLASS_CTORS = ('__ZN11OSMetaClassC2EPKcPKS_j', '__ZN11OSMetaClassC1EPKcPKS
 
 
 class KC:
-    def __init__(self, path):
+    def __init__(self, path, below=()):
+        """below: the collections under this one, indexed by cache level (the boot collection is level 0). A pointer
+        of a higher collection can point into a lower one; without them every pointer is read against this base."""
         self.path = path
+        self.below = list(below)
         self._f = open(path, 'rb')
         self.d = mmap.mmap(self._f.fileno(), 0, access=mmap.ACCESS_READ)
         self.segs = []          # (name, vmaddr, vmsize, fileoff, filesize, initprot, owner)
@@ -138,12 +142,19 @@ class KC:
 
     # ------------------------------------------------------------------ chained kernel-cache pointers
     def ptr(self, raw):
-        """DYLD_CHAINED_PTR_X86_64_KERNEL_CACHE: low 30 bits = offset from the collection base (cacheLevel 0)."""
+        """DYLD_CHAINED_PTR_X86_64_KERNEL_CACHE: low 30 bits = offset from the base of the collection that bits 30-31
+        (cacheLevel) select; a level this collection has no lower one for means the collection itself."""
+        return self.resolve(raw)[0]
+
+    def resolve(self, raw):
+        """(address, collection whose symbols name it)"""
         if not raw:
-            return 0
+            return 0, self
         if raw >> 40 == 0xffffff:
-            return raw
-        return self.base + (raw & 0x3fffffff)
+            return raw, next((k for k in [self] + self.below if raw in k.syms), self)
+        level = raw >> 30 & 3
+        kc = self.below[level] if level < len(self.below) else self
+        return kc.base + (raw & 0x3fffffff), kc
 
     # ------------------------------------------------------------------ C++
     def vtable(self, cls):
@@ -156,8 +167,8 @@ class KC:
             raw = self.q(va + i * 8)
             if raw is None:
                 break
-            tgt = self.ptr(raw)
-            out.append((i, raw, tgt, (self.syms.get(tgt) or '%#x' % tgt) if tgt else '-'))
+            tgt, owner = self.resolve(raw)
+            out.append((i, raw, tgt, (owner.syms.get(tgt) or '%#x' % tgt) if tgt else '-'))
         return out
 
     def methods(self, cls):
