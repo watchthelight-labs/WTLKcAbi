@@ -29,6 +29,22 @@ def main():
     expect('a pointer type is not taken for a block', d('IOService*', 6), 'IOService* a6')
     expect('an odd block spelling does not raise', d('foo block_pointer', 7), 'foo block_pointer a7')
 
+    # pure slots: the return type may be a pointer or several words, and the method may be const
+    c = 'IO80211SkywalkInterface'
+    texts = {c: '\n'.join([
+        '    /* 5 */ virtual IOReturn setIt(apple80211_it* a1) = 0;   // ret: guess',
+        '    /* 6 */ virtual Foo * getFoo() = 0;',
+        '    /* 7 */ virtual bool isIt(void (^a1)(int), int a2) const = 0;',
+        '    /* 8 */ virtual unsigned int count() = 0;',
+        '    /* 9 */ virtual int notPure();']), 'IO80211InfraInterface': '', 'IO80211InfraProtocol': ''}
+    expect('every pure slot is found', genhdr.pure_slots(texts, [c]),
+           [(5, 'IOReturn', 'setIt', 'apple80211_it* a1', ''), (6, 'Foo *', 'getFoo', '', ''),
+            (7, 'bool', 'isIt', 'void (^a1)(int), int a2', ' const'), (8, 'unsigned int', 'count', '', '')])
+    stubs, uniq = genhdr.render_stubs(texts, 'Mine', set(), dict(build='x'))
+    expect('the stub of an IOReturn slot', "IOReturn Mine::setIt(apple80211_it* a1) { nativeCall(ctl, 'S', 5); return kIOReturnUnsupported; }" in stubs, True)
+    expect('the stub of a pointer slot returns no pointer', "Foo * Mine::getFoo() { nativeCall(ctl, 'S', 6); return nullptr; }" in stubs, True)
+    expect('a const slot is declared const', '    bool isIt(void (^a1)(int), int a2) const override;   // slot 7' in stubs, True)
+
     saved = os.environ.get('KERNEL_HEADERS')
     os.environ['KERNEL_HEADERS'] = '/somewhere/Headers'
     try:
