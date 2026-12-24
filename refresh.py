@@ -7,8 +7,8 @@
 #              regenerated headers differ only in the banner;
 #   relayout   slots or sizes moved: regenerate the headers and rebuild; request IDs, event layouts and struct
 #              sizes are not checked here, so read the compare notes before the first boot;
-#   review     the apple80211 request tables or one of the watched functions changed: rebuild if you like, but do
-#              not enable the kext until a person has read the changed functions.
+#   review     the apple80211 request tables changed, or one of the watched functions changed, vanished or appeared:
+#              rebuild if you like, but do not enable the kext until a person has read the changed functions.
 # With a command after `--` it then runs that command (your build script), with KCABI_OLD, KCABI_NEW and
 # KCABI_VERDICT in its environment.
 """
@@ -38,6 +38,14 @@ WATCH_FUNCTIONS = ('scanResultEventHandler', 'updateOrAddBeacon', 'setCurrentBSS
                    'setWCL_ASSOCIATE', 'setWCL_SCAN_REQ', 'getWCL_BSS_INFO', 'getWCL_EXTENDED_BSS_INFO', 'handleJoinRequest',
                    'getCARD_CAPABILITIES', 'initRegistrationInfo', 'registerInfraEthernetInterface', 'IO80211Controller::start',
                    'IO80211SkywalkInterface::start', 'IO80211InfraInterface::start')
+
+
+def watch_key(name):
+    """the spelling of a watched name in a mangled symbol: 'A::b' is '1A1b' in __ZN1A1bE..."""
+    cls, sep, fn = name.partition('::')
+    return '%d%s%d%s' % (len(cls), cls, len(fn), fn) if sep else name
+
+
 EXIT = {'unchanged': 0, 'relayout': 3, 'review': 4}
 
 
@@ -48,7 +56,7 @@ def sh(cmd, **kw):
 
 def verdict(compare_dir):
     summary = open(os.path.join(compare_dir, 'summary.txt')).read().splitlines()
-    section, vt_changed, size_changed, dispatch, fn_changed = '', [], [], [], []
+    section, vt_changed, size_changed, dispatch = '', [], [], []
     for line in summary:
         if line.startswith('## '):
             section = line[3:]
@@ -63,13 +71,13 @@ def verdict(compare_dir):
                 vt_changed.append('%s: %s' % (m.group(1), m.group(2)))
         elif section.startswith('apple80211 request tables') and 'differ' in line and ' 0 IDs differ' not in line:
             dispatch.append(line.strip())
-        elif section.startswith('disassembled') and line.strip():
-            fn_changed.append(line.strip())
     watched = []
     fpath = os.path.join(compare_dir, 'functions.txt')
     if os.path.exists(fpath):
         for line in open(fpath):
-            if 'changed' in line.lower() and any(w in line for w in WATCH_FUNCTIONS):
+            cols = line.split('\t')       # status, symbol, detail; a function that vanished or appeared is a change too
+            if cols[0] in ('changed', 'old-only', 'new-only') and len(cols) > 1 \
+                    and any(watch_key(w) in cols[1] for w in WATCH_FUNCTIONS):
                 watched.append(line.strip()[:160])
     if not vt_changed and not size_changed and not dispatch and not watched:
         kind = 'unchanged'

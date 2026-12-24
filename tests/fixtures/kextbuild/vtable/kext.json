@@ -1,0 +1,6 @@
+{
+ "name": "vtable",
+ "info_plist": "Info.plist",
+ "sources": ["src.cpp"],
+ "min_macos": "10.15"
+}

@@ -41,11 +41,13 @@ def main():
     os.makedirs(out, exist_ok=True)
     dump.SIZE_FAMILIES = FAMILIES
     spans, sizes, src = {}, {}, {'build': build, 'collections': {}, 'tool': 'kcabi/gfxdump.py'}
+    below = []                  # the System collection points into the Boot collection (cache level 0)
     for name in ('BootKernelExtensions.kc', 'SystemKernelExtensions.kc'):
         path = os.path.join(a.kcdir, name)
         if not os.path.exists(path):
             continue
-        kc = KC(path)
+        kc = KC(path, below)
+        below.append(kc)
         classes = sorted(c for c in kc.classes() if c.startswith(PREFIXES))
         spans.update(dump.dump_vtables(kc, out, classes))
         part = os.path.join(out, 'sizes.%s.txt' % name.split('Kernel')[0].lower())

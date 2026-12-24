@@ -32,6 +32,17 @@ def walk(root, suffix):
     return found
 
 
+def file_sizes(root):
+    """{class: size} from the sizes.txt that dump.py writes (a '?' is no size)"""
+    path = walk(root, 'sizes.txt').get('sizes.txt')
+    out = {}
+    for line in open(path) if path else ():
+        p = line.rstrip('\n').split('\t')
+        if len(p) >= 2 and not line.startswith('#') and p[1] != '?':
+            out[p[0]] = int(p[1], 0)
+    return out
+
+
 def read_vtable(path):
     rows = {}
     for line in open(path):
@@ -143,10 +154,15 @@ def main():
     # ---- sizes
     of, nf = asm_functions(a.old), asm_functions(a.new)
     osz, nsz = metaclass_sizes(of), metaclass_sizes(nf)
+    for sizes, root in ((osz, a.old), (nsz, a.new)):             # a class without disassembly still has its dump size
+        for cls, size in file_sizes(root).items():
+            sizes.setdefault(cls, size)
     lines = ['# class\told\tnew\tdelta']
     for c in sorted(set(osz) & set(nsz)):
         d = nsz[c] - osz[c]
         lines.append('%s\t%#x\t%#x\t%s' % (c, osz[c], nsz[c], ('%+#x' % d) if d else 'same'))
+    lines += ['%s\t%#x\t-\tmissing in the new dump' % (c, osz[c]) for c in sorted(set(osz) - set(nsz))]
+    lines += ['%s\t-\t%#x\tmissing in the old dump' % (c, nsz[c]) for c in sorted(set(nsz) - set(osz))]
     write(os.path.join(out, 'sizes.txt'), lines)
     summary.append('## instance sizes (MetaClass constructors)')
     summary += ['  ' + l for l in lines[1:] if not l.endswith('same')] or ['  all unchanged']
@@ -225,11 +241,11 @@ def main():
                 else:
                     parts.append('%s -[%s] +[%s]' % (name, fmt(x - y, sl), fmt(y - x, sl)))
         frows.append('changed\t%s\t%d->%d insns\t%s' % (sym, len(a1), len(b1), '; '.join(parts) or 'same features (addresses or order only)'))
-    only_old = sorted(set(of) - set(nf))
-    frows += ['old-only\t%s' % s for s in only_old]
+    only_old, only_new = sorted(set(of) - set(nf)), sorted(set(nf) - set(of))
+    frows += ['old-only\t%s' % s for s in only_old] + ['new-only\t%s' % s for s in only_new]
     write(os.path.join(out, 'functions.txt'), ['# status\tsymbol\tdetail (vcall offsets are [reg+N] in call operands)'] + frows)
-    summary.append('## disassembled functions present in both: %d identical after normalisation, %d changed, %d old-only'
-                   % (same, changed, len(only_old)))
+    summary.append('## disassembled functions present in both: %d identical after normalisation, %d changed, %d old-only, %d new-only'
+                   % (same, changed, len(only_old), len(only_new)))
     summary.append('')
 
     # ---- native stubs (itlmt7925Native interface overrides)

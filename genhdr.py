@@ -216,8 +216,11 @@ def declarator(t, n):
     t = norm(t)
     if '(*)' in t:
         return t.replace('(*)', '(*a%d)' % n, 1)
-    if t.endswith(' block_pointer'):
-        m = re.match(r'(.*?) (\(.*\))$', t[:-len(' block_pointer')])
+    m = re.match(r'(.*?)\( block_pointer(\**)\)(\(.*\))$', t)       # GNU c++filt spelling of a block parameter
+    if m:
+        return '%s (^%sa%d)%s' % (m.group(1).strip(), m.group(2), n, m.group(3))
+    m = t.endswith(' block_pointer') and re.match(r'(.*?) (\(.*\))$', t[:-len(' block_pointer')])
+    if m:
         return '%s (^a%d)%s' % (m.group(1), n, m.group(2))
     return '%s a%d' % (t, n)
 
@@ -305,6 +308,8 @@ def analyse(d, cls):
 
 
 def sdk_headers():
+    if os.environ.get('KERNEL_HEADERS'):          # e.g. acidanthera/MacKernelSDK/Headers when not on macOS
+        return os.environ['KERNEL_HEADERS']
     sdk = subprocess.run(['xcrun', '--sdk', 'macosx', '--show-sdk-path'], capture_output=True, text=True, check=True).stdout.strip()
     return os.path.join(sdk, 'System/Library/Frameworks/Kernel.framework/Headers')
 
@@ -498,7 +503,8 @@ def render_all(d):
 
 # --------------------------------------------------------------------------------------------------- stubs + abi.json
 
-PURE = re.compile(r'/\*\s*(\d+)\s*\*/\s*virtual\s+(\S+)\s+(\w+)\((.*?)\)\s*=\s*0;')
+# slot, return type (it may be a pointer or several words), name, parameters, const
+PURE = re.compile(r'/\*\s*(\d+)\s*\*/\s*virtual\s+(\S.*?[\s*&])(\w+)\((.*?)\)(\s*const)?\s*=\s*0;')
 
 
 def pure_slots(texts, classes):
@@ -507,7 +513,7 @@ def pure_slots(texts, classes):
         for line in texts[c].splitlines():
             m = PURE.search(line)
             if m:
-                out.append((int(m.group(1)), m.group(2), m.group(3), m.group(4)))
+                out.append((int(m.group(1)), m.group(2).strip(), m.group(3), m.group(4), ' const' if m.group(5) else ''))
     return sorted(out)
 
 
@@ -530,14 +536,15 @@ def render_stubs(texts, cls, custom, info):
          '// %d pure virtuals the Family routes requests to. Every one is declared on %s; the ones the kext implements' % (len(uniq), cls),
          '// by hand are left out of the definitions (detected from the source files given to genhdr.py).',
          '#ifdef MTK_IFACE_DECLS']
-    for slot, ret, name, params in uniq:
-        o.append('    %s %s(%s) override;   // slot %d' % (ret, name, params, slot))
+    for slot, ret, name, params, const in uniq:
+        o.append('    %s %s(%s)%s override;   // slot %d' % (ret, name, params, const, slot))
     o.append('#endif')
     o.append('#ifdef MTK_IFACE_DEFS')
-    for slot, ret, name, params in uniq:
+    for slot, ret, name, params, const in uniq:
         if name in custom:
             continue
-        o.append('%s %s::%s(%s) { nativeCall(ctl, \'S\', %d); return kIOReturnUnsupported; }' % (ret, cls, name, params, slot))
+        o.append('%s %s::%s(%s)%s { nativeCall(ctl, \'S\', %d); return %s; }' % (
+            ret, cls, name, params, const, slot, 'nullptr' if ret.endswith('*') else 'kIOReturnUnsupported'))
     o.append('#endif')
     return '\n'.join(o) + '\n', uniq
 

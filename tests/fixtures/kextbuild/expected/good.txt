@@ -1,0 +1,11 @@
+== good: 1 objects, 0 failed, 0 warnings
+  src.c.o  <hash>
+  second build: identical objects
+  3 imports, macOS 10.15: ok, macOS 11: ok, macOS 12: ok, macOS 13: ok, macOS 14: ok, macOS 15: ok, macOS 26: ok
+     2 from com.apple.kpi.libkern
+     1 from com.apple.kpi.mach
+  symbol	10.15	11	12	13	14	15	26
+  _lck_mtx_lock	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern
+  _printf	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern	com.apple.kpi.libkern
+  _thread_call_allocate	com.apple.kpi.mach	com.apple.kpi.mach	com.apple.kpi.mach	com.apple.kpi.mach	com.apple.kpi.mach	com.apple.kpi.mach	com.apple.kpi.mach
+build and import check ok

@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 .export-staging/
 .DS_Store
+kextbuild-out/

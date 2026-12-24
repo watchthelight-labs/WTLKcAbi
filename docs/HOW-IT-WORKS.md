@@ -14,7 +14,7 @@ Symbols are read from every `LC_SYMTAB`. A 16-byte `nlist_64` is kept when it is
 
 ## Pointers
 
-Pointers inside the collection are stored in the kernel-cache form of dyld's chained fixups (`DYLD_CHAINED_PTR_X86_64_KERNEL_CACHE`): the low 30 bits are an offset from the collection's base address, the lowest segment address. `KC.ptr()` returns `base + (raw & 0x3fffffff)`. A value whose top 24 bits are `0xffffff` is already an absolute kernel address and is returned as it is. Only cache level 0 (the boot collection itself) is handled, which is all a boot kext's vtable points into.
+Pointers inside the collection are stored in the kernel-cache form of dyld's chained fixups (`DYLD_CHAINED_PTR_X86_64_KERNEL_CACHE`): the low 30 bits are an offset from the base address of a collection, the lowest segment address. Bits 30 and 31 are the cache level and say which collection: 0 is the boot collection, 1 the system collection. `KC.ptr()` returns `base + (raw & 0x3fffffff)` with the base of that level. A collection above the boot one must be opened with the ones below it, `KC(path, below=[boot_kc])`, or its level 0 pointers (OSObject and the other kernel virtuals) are read against the wrong base. A value whose top 24 bits are `0xffffff` is already an absolute kernel address and is returned as it is. `gfxdump.py` opens the system collection this way.
 
 ## Classes
 
@@ -49,9 +49,9 @@ Each instruction gets a note: for a `[rip + disp]` operand the target is read, a
    - owner listed in `OSBundleLibraries`: ok;
    - any other owner: counted as a failure and shown as `NOT IN OSBundleLibraries`;
    - no owner: the symbol is not exported by anything in the collection.
-5. Symbols with no owner are dropped when the `--baseline` kext lacks them too (the SDK can still name a slot `_RESERVED...` that the kernel has filled; the linker resolves those from the parent vtable). The rest fail the check, unless the kext declares one of the `--own-lib` bundles: then they are listed as expected from that library, because a kext that OpenCore injects (Lilu, your own core kext) is never in the collection on disk.
+5. Symbols with no owner are dropped when the `--baseline` kext lacks them too (the SDK can still name a slot `_RESERVED...` that the kernel has filled; the linker resolves those from the parent vtable). The rest fail the check, unless the kext declares one of the `--own-lib` bundles and that library's own exports (`--own-lib BUNDLE_ID=PATH`) contain them: then they are listed as coming from that library, because a kext that OpenCore injects (Lilu, your own core kext) is never in the collection on disk. With a bare `--own-lib BUNDLE_ID` there is no export list, so every leftover symbol is listed and none fails; the output says how many were not checked.
 
-What it does not check: which KPI symbol set (`com.apple.kpi.private`, `com.apple.kpi.iokit` and so on) exports a kernel symbol, `OSBundleCompatibleVersion` of the libraries, the System and Auxiliary collections, and symbols that only `--own-lib` libraries would provide (they are listed, not resolved). A pass means the names exist, not that their signatures match the headers you built with.
+What it does not check: which KPI symbol set (`com.apple.kpi.private`, `com.apple.kpi.iokit` and so on) exports a kernel symbol, `OSBundleCompatibleVersion` of the libraries, the System and Auxiliary collections, and the signatures of symbols that `--own-lib` libraries provide (only their names are checked, and only when a path is given). A pass means the names exist, not that their signatures match the headers you built with.
 
 ## How genhdr checks its headers
 
